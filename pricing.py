@@ -209,6 +209,20 @@ def calculate_quote(conn: sqlite3.Connection, payload: dict) -> dict:
         return {"ok": False, "errors": errors}
 
     length = billed_metres(width_mm, height_mm)
+    if moulding["material"] == "synthetic":
+        synthetic = scales["synthetic_moulding"]
+        strip_metres = synthetic["strip_metres"]
+        allowance = synthetic["offcut_allowance"]
+        required = length["billed_metres"]
+        purchased = math.ceil(required / strip_metres) * strip_metres
+        spare = purchased - required
+        length.update(
+            required_metres=required,
+            purchased_metres=purchased,
+            spare_metres=spare,
+            offcut_allowance=allowance,
+            billed_metres=round(required + spare * allowance, 4),
+        )
     frame_excl = length["billed_metres"] * moulding["base"]
     frame_line = {
         "type": "frame",
@@ -217,10 +231,7 @@ def calculate_quote(conn: sqlite3.Connection, payload: dict) -> dict:
         "material": moulding["material"],
         "width_mm": moulding["width_mm"],
         "base_per_m": moulding["base"],
-        "cut_metres": length["cut_metres"],
-        "billed_metres": length["billed_metres"],
-        "rounded_up": length["rounded_up"],
-        "perimeter_metres": length["perimeter_metres"],
+        **length,
         **line_totals(frame_excl, vat_rate),
     }
 

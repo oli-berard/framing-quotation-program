@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
-from flask import Flask, jsonify, request, send_from_directory
+from io import BytesIO
+from math import isfinite
+
+from flask import Flask, jsonify, request, send_file, send_from_directory
 
 from import_prices import connect, ensure_database
 from pricing import calculate_quote, get_board, get_moulding, search_boards, search_mouldings
+from quote_pdf import issue_quote_pdf
 
 app = Flask(__name__, static_folder="static", static_url_path="/static")
 
@@ -75,10 +79,14 @@ def board_detail(code: str):
 
 @app.post("/api/quote")
 def quote():
-    payload = request.get_json(force=True, silent=True) or {}
+    payload = request.get_json(force=True, silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"ok": False, "errors": ["Quote details must be an object."]}), 400
     try:
         payload["width_mm"] = float(payload.get("width_mm") or 0)
         payload["height_mm"] = float(payload.get("height_mm") or 0)
+        if not all(isfinite(payload[key]) for key in ("width_mm", "height_mm")):
+            raise ValueError("Dimensions must be finite")
     except (TypeError, ValueError):
         return jsonify({"ok": False, "errors": ["Frame dimensions must be numbers."]}), 400
 
@@ -87,6 +95,34 @@ def quote():
     conn.close()
     status = 200 if result["ok"] else 400
     return jsonify(result), status
+
+
+@app.post("/api/quote.pdf")
+def quote_pdf():
+    payload = request.get_json(force=True, silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"ok": False, "errors": ["Quote details must be an object."]}), 400
+    try:
+        payload["width_mm"] = float(payload.get("width_mm") or 0)
+        payload["height_mm"] = float(payload.get("height_mm") or 0)
+        if not all(isfinite(payload[key]) for key in ("width_mm", "height_mm")):
+            raise ValueError("Dimensions must be finite")
+    except (TypeError, ValueError):
+        return jsonify({"ok": False, "errors": ["Frame dimensions must be numbers."]}), 400
+
+    conn = db()
+    result = calculate_quote(conn, payload)
+    conn.close()
+    if not result["ok"]:
+        return jsonify(result), 400
+
+    number, pdf = issue_quote_pdf(result, str(payload.get("bill_to") or ""))
+    return send_file(
+        BytesIO(pdf),
+        mimetype="application/pdf",
+        as_attachment=True,
+        download_name=f"{number}.pdf",
+    )
 
 
 if __name__ == "__main__":

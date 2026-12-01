@@ -68,8 +68,13 @@
         <input id="multiplier" type="number" min="1" step="0.05" value="2.3" />
       </label>
 
+      <label class="stack">
+        Bill to
+        <textarea id="billTo" rows="3" placeholder="Customer name and address"></textarea>
+      </label>
+
       <p class="hint">
-        Moulding length is the frame perimeter plus 0.5 m, then always rounded up to the next whole metre.
+        Moulding length is the frame perimeter plus 0.5 m, rounded up to the next whole metre. Synthetic moulding also includes an allowance for spare material from 3 m strips.
         Mount board is charged as the percentage of the sheet used, or the full sheet if the frame is over 50% of the board.
         Accessories are R30 up to 1 m² and R50 above that (inclusive). Frame and mount board add 15% VAT. The quote is materials × the labour multiplier (default 2.3).
       </p>
@@ -78,8 +83,9 @@
     <section class="card quote">
       <div class="quote-head">
         <h2>Quote</h2>
-        <p id="quoteStatus" class="meta">Enter a frame code to cost this job.</p>
+        <button id="outputQuote" type="button" disabled>Output quote</button>
       </div>
+      <p id="quoteStatus" class="meta">Enter a frame code to cost this job.</p>
       <div id="quoteBody"></div>
     </section>
   </main>

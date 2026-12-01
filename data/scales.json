@@ -1,5 +1,9 @@
 {
   "vat_rate": 0.15,
+  "synthetic_moulding": {
+    "strip_metres": 3,
+    "offcut_allowance": 0.4
+  },
   "glass": {
     "status": "live",
     "label": "2mm glass",

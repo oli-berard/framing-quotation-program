@@ -4,3 +4,5 @@ __pycache__/
 data/_extract/
 data/framing.db
 data/catalog.json
+data/quote_counter.json
+data/quote-sequence.db*
