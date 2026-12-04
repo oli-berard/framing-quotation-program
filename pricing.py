@@ -116,8 +116,8 @@ def glass_price(area_m2: float, glass: dict) -> dict:
         "effective_rate": round(base_rate * factor, 4),
         "minimum_applied": applied_min,
         "minimum_excl": minimum,
-        "thickness_mm": glass.get("thickness_mm", 2),
-        "label": glass.get("label", "2mm glass"),
+        "thickness_mm": glass["thickness_mm"],
+        "label": glass["label"],
     }
 
 

@@ -59,8 +59,8 @@ function glassPrice(areaM2, glass) {
     effective_rate: Number((baseRate * factor).toFixed(4)),
     minimum_applied: raw < minimum,
     minimum_excl: minimum,
-    thickness_mm: glass.thickness_mm || 2,
-    label: glass.label || "2mm glass",
+    thickness_mm: glass.thickness_mm,
+    label: glass.label,
   };
 }
 

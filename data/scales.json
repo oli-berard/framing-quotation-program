@@ -6,14 +6,14 @@
   },
   "glass": {
     "status": "live",
-    "label": "2mm glass",
-    "note": "Sliding scale from 2mm glass 976 × 815 mm = R450 inclusive. Smaller jobs pay more per m²; larger jobs ease slightly. A minimum covers cutting a small pane.",
+    "label": "3 mm glass",
+    "note": "Sliding scale from 3 mm glass 670 × 920 mm = R230 inclusive. Smaller jobs pay more per m²; larger jobs ease slightly. A minimum covers cutting a small pane.",
     "method": "area_rate",
-    "thickness_mm": 2,
+    "thickness_mm": 3,
     "reference": {
-      "width_mm": 976,
-      "height_mm": 815,
-      "price_excl": 450
+      "width_mm": 670,
+      "height_mm": 920,
+      "price_excl": 230
     },
     "small_area_m2": 0.12,
     "small_factor": 1.25,

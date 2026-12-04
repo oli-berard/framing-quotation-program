@@ -116,7 +116,7 @@ function lineDetail(line) {
   }
   if (line.type === "glass") {
     const minNote = line.minimum_applied ? ` · minimum R ${rand(line.minimum_excl)} applied` : "";
-    return `${rnum(line.area_m2, 3)} m² × R ${rand(line.effective_rate)} / m² (${line.size_factor}× vs 976×815 ref)${minNote}`;
+    return `${rnum(line.area_m2, 3)} m² × R ${rand(line.effective_rate)} / m² (${line.size_factor}× size factor)${minNote}`;
   }
   if (line.type === "accessories") {
     const rate = line.tier === "large" ? `R50 over ${line.threshold_m2} m²` : `R30 up to ${line.threshold_m2} m²`;
