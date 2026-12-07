@@ -50,6 +50,8 @@ def item_description(quote: dict) -> str:
     frame = quote["frame"]
     moulding = next(line for line in quote["lines"] if line["type"] == "frame")
     description = f"{frame['width_mm']:g} × {frame['height_mm']:g} mm - {moulding['description']}"
+    if frame.get("box_frame"):
+        description += " (Box frame)"
     extras = {"mount_board": "mount board", "accessories": "accessories"}
     included = [
         line["description"] if line["type"] == "glass" else extras[line["type"]]
@@ -101,12 +103,23 @@ def build_quote_pdf(quote: dict, bill_to: str, quote_number: str) -> bytes:
             ("BOTTOMPADDING", (0, 0), (-1, -1), 9),
         ]),
     )
+    items = quote.get("items", [quote])
+    headings = [Paragraph('<font color="white">Item &amp; Description</font>', body)]
+    rows = [[Paragraph(escape(item_description(item)), body)] for item in items]
+    widths = [content_width]
+    if len(items) > 1:
+        headings.append(Paragraph('<font color="white">Amount</font>', right))
+        widths = [content_width * 0.77, content_width * 0.23]
+        for number, (row, item) in enumerate(zip(rows, items), 1):
+            row[0] = Paragraph(f"{number}. {escape(item_description(item))}", body)
+            row.append(Paragraph(f"R{item['totals']['quote']:,.2f}", right))
     description = Table(
-        [[Paragraph('<font color="white">Item &amp; Description</font>', body)],
-         [Paragraph(escape(item_description(quote)), body)]],
-        colWidths=[content_width],
+        [headings, *rows],
+        colWidths=widths,
+        repeatRows=1,
         style=TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), dark),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
             ("LINEBELOW", (0, 1), (-1, -1), 0.5, hairline),
             ("TOPPADDING", (0, 0), (-1, -1), 7),
             ("BOTTOMPADDING", (0, 0), (-1, -1), 7),

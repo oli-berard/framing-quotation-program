@@ -305,7 +305,10 @@ def calculate_quote(conn: sqlite3.Connection, payload: dict) -> dict:
         multiplier = default_multiplier
     if multiplier < 1:
         multiplier = default_multiplier
-    quote_total = money(materials * multiplier)
+    subtotal = money(materials * multiplier)
+    box_frame = payload.get("box_frame") is True
+    box_surcharge = money(subtotal * 0.10) if box_frame else 0.0
+    quote_total = money(subtotal + box_surcharge)
 
     return {
         "ok": True,
@@ -314,11 +317,13 @@ def calculate_quote(conn: sqlite3.Connection, payload: dict) -> dict:
             "width_mm": width_mm,
             "height_mm": height_mm,
             "area_m2": round(area_m2, 4),
+            "box_frame": box_frame,
         },
         "lines": lines,
         "totals": {
             "materials": materials,
             "multiplier": multiplier,
+            "box_surcharge": box_surcharge,
             "quote": quote_total,
         },
         "notes": {

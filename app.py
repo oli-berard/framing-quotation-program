@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+from contextlib import closing
 from io import BytesIO
 from math import isfinite
 
 from flask import Flask, jsonify, request, send_file, send_from_directory
 
 from import_prices import connect, ensure_database
-from pricing import calculate_quote, get_board, get_moulding, search_boards, search_mouldings
+from pricing import calculate_quote, get_board, get_moulding, money, search_boards, search_mouldings
 from quote_pdf import issue_quote_pdf
 
 app = Flask(__name__, static_folder="static", static_url_path="/static")
@@ -77,42 +78,56 @@ def board_detail(code: str):
     return jsonify(row)
 
 
+def price_frame(conn, frame):
+    if not isinstance(frame, dict):
+        return {"ok": False, "errors": ["Enter the frame details."]}
+    try:
+        dimensions = {key: float(frame.get(key) or 0) for key in ("width_mm", "height_mm")}
+        if not all(isfinite(value) for value in dimensions.values()):
+            raise ValueError("Dimensions must be finite")
+    except (TypeError, ValueError, OverflowError):
+        return {"ok": False, "errors": ["Frame dimensions must be numbers."]}
+    for key in ("frame_code", "mount_code"):
+        if key in frame and not isinstance(frame[key], str):
+            return {"ok": False, "errors": ["Frame and mount board codes must be text."]}
+    return calculate_quote(conn, {**frame, **dimensions})
+
+
+def price_request(payload):
+    if not isinstance(payload, dict):
+        return {"ok": False, "errors": ["Quote details must be an object."]}
+    frames = payload.get("frames", [payload])
+    if not isinstance(frames, list) or not frames:
+        return {"ok": False, "errors": ["Add at least one frame to the quote."]}
+
+    with closing(db()) as conn:
+        items = [price_frame(conn, frame) for frame in frames]
+    if "frames" not in payload:
+        return items[0]
+
+    errors = [
+        f"Frame {number}: {error}"
+        for number, item in enumerate(items, 1)
+        for error in item.get("errors", [])
+    ]
+    return {
+        "ok": not errors,
+        "items": items,
+        "errors": errors,
+        "totals": {"quote": money(sum(item["totals"]["quote"] for item in items if item["ok"]))},
+    }
+
+
 @app.post("/api/quote")
 def quote():
-    payload = request.get_json(force=True, silent=True)
-    if not isinstance(payload, dict):
-        return jsonify({"ok": False, "errors": ["Quote details must be an object."]}), 400
-    try:
-        payload["width_mm"] = float(payload.get("width_mm") or 0)
-        payload["height_mm"] = float(payload.get("height_mm") or 0)
-        if not all(isfinite(payload[key]) for key in ("width_mm", "height_mm")):
-            raise ValueError("Dimensions must be finite")
-    except (TypeError, ValueError):
-        return jsonify({"ok": False, "errors": ["Frame dimensions must be numbers."]}), 400
-
-    conn = db()
-    result = calculate_quote(conn, payload)
-    conn.close()
-    status = 200 if result["ok"] else 400
-    return jsonify(result), status
+    result = price_request(request.get_json(silent=True))
+    return jsonify(result), 200 if result["ok"] else 400
 
 
 @app.post("/api/quote.pdf")
 def quote_pdf():
-    payload = request.get_json(force=True, silent=True)
-    if not isinstance(payload, dict):
-        return jsonify({"ok": False, "errors": ["Quote details must be an object."]}), 400
-    try:
-        payload["width_mm"] = float(payload.get("width_mm") or 0)
-        payload["height_mm"] = float(payload.get("height_mm") or 0)
-        if not all(isfinite(payload[key]) for key in ("width_mm", "height_mm")):
-            raise ValueError("Dimensions must be finite")
-    except (TypeError, ValueError):
-        return jsonify({"ok": False, "errors": ["Frame dimensions must be numbers."]}), 400
-
-    conn = db()
-    result = calculate_quote(conn, payload)
-    conn.close()
+    payload = request.get_json(silent=True)
+    result = price_request(payload)
     if not result["ok"]:
         return jsonify(result), 400
 

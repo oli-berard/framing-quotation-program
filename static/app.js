@@ -12,6 +12,9 @@ const els = {
   glassNeeded: document.getElementById("glassNeeded"),
   accessoriesNeeded: document.getElementById("accessoriesNeeded"),
   multiplier: document.getElementById("multiplier"),
+  boxFrame: document.getElementById("boxFrame"),
+  frameTabs: document.getElementById("frameTabs"),
+  removeFrame: document.getElementById("removeFrame"),
   billTo: document.getElementById("billTo"),
   outputQuote: document.getElementById("outputQuote"),
   quoteStatus: document.getElementById("quoteStatus"),
@@ -40,45 +43,48 @@ async function search(kind, query) {
 }
 
 function renderSuggest(container, rows, onPick) {
-  if (!rows.length) {
-    hide(container);
-    return;
-  }
-  container.hidden = false;
-  container.innerHTML = rows.map((row) => {
+  container.replaceChildren();
+  container.hidden = !rows.length;
+  for (const row of rows) {
     const extra = row.material
       ? `${row.material} · ${row.width_mm} mm · R ${rand(row.base)} / m`
       : `${row.width_mm} × ${row.height_mm} mm · R ${rand(row.price)} / sheet`;
-    return `<button type="button" data-code="${row.code}"><span class="code">${row.code}</span>${row.description} · ${extra}</button>`;
-  }).join("");
-  container.querySelectorAll("button").forEach((btn) => {
-    btn.addEventListener("mousedown", (event) => {
-      event.preventDefault();
-      onPick(btn.dataset.code, rows.find((row) => row.code === btn.dataset.code));
-    });
-  });
+    const button = element("button", "", `${row.code} · ${row.description} · ${extra}`);
+    button.type = "button";
+    button.addEventListener("mousedown", (event) => event.preventDefault());
+    button.addEventListener("click", () => onPick(row));
+    container.append(button);
+  }
 }
 
 function bindAutocomplete(input, suggest, kind, meta, formatter) {
   let timer = null;
   input.addEventListener("input", () => {
     clearTimeout(timer);
+    meta.textContent = "";
+    hide(suggest);
     const query = input.value.trim();
-    if (query.length < 2) {
-      hide(suggest);
-      return;
-    }
+    const revision = frameViewRevision;
+    if (query.length < 2) return;
     timer = setTimeout(async () => {
-      const rows = await search(kind, query);
-      renderSuggest(suggest, rows, (code, row) => {
-        input.value = code;
-        meta.textContent = formatter(row);
-        hide(suggest);
-        quote();
-      });
+      try {
+        const rows = await search(kind, query);
+        if (revision !== frameViewRevision || query !== input.value.trim() ||
+            document.activeElement !== input) return;
+        renderSuggest(suggest, rows, (row) => {
+          input.value = row.code;
+          meta.textContent = formatter(row);
+          hide(suggest);
+          quote();
+        });
+      } catch {
+        if (revision === frameViewRevision && query === input.value.trim()) hide(suggest);
+      }
     }, 160);
   });
-  input.addEventListener("blur", () => setTimeout(() => hide(suggest), 120));
+  input.addEventListener("blur", (event) => {
+    if (!suggest.contains(event.relatedTarget)) hide(suggest);
+  });
 }
 
 bindAutocomplete(els.frameCode, els.frameSuggest, "mouldings", els.frameMeta, (row) => {
@@ -94,10 +100,96 @@ els.mountNeeded.addEventListener("change", () => {
   quote();
 });
 
-["width", "height", "frameCode", "mountCode", "glassNeeded", "accessoriesNeeded", "multiplier"].forEach((key) => {
-  els[key].addEventListener("change", quote);
-  els[key].addEventListener("input", quote);
+const frameInputs = {
+  width_mm: els.width,
+  height_mm: els.height,
+  frame_code: els.frameCode,
+  mount_needed: els.mountNeeded,
+  mount_code: els.mountCode,
+  glass_needed: els.glassNeeded,
+  accessories_needed: els.accessoriesNeeded,
+  multiplier: els.multiplier,
+  box_frame: els.boxFrame,
+};
+
+function readFrame() {
+  return Object.fromEntries(Object.entries(frameInputs).map(([key, input]) =>
+    [key, input.type === "checkbox" ? input.checked : input.value]));
+}
+
+const initialFrame = readFrame();
+const frames = [{ ...initialFrame }];
+let activeFrame = 0;
+let frameViewRevision = 0;
+
+function saveFrame() {
+  frames[activeFrame] = {
+    ...readFrame(),
+    frameMeta: els.frameMeta.textContent,
+    mountMeta: els.mountMeta.textContent,
+  };
+}
+
+function showFrame(index, focusInput = false) {
+  activeFrame = index;
+  frameViewRevision++;
+  const frame = frames[index];
+  for (const [key, input] of Object.entries(frameInputs)) {
+    if (input.type === "checkbox") input.checked = frame[key];
+    else input.value = frame[key];
+  }
+  els.mountFields.hidden = !frame.mount_needed;
+  els.frameMeta.textContent = frame.frameMeta || "";
+  els.mountMeta.textContent = frame.mountMeta || "";
+  hide(els.frameSuggest);
+  hide(els.mountSuggest);
+  renderTabs();
+  if (focusInput) els.width.focus();
+}
+
+function renderTabs() {
+  els.frameTabs.replaceChildren();
+  frames.forEach((_, index) => {
+    const button = element("button", "", `Frame ${index + 1}`);
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(index === activeFrame));
+    button.addEventListener("click", () => {
+      saveFrame();
+      showFrame(index);
+      els.frameTabs.children[index].focus();
+    });
+    els.frameTabs.append(button);
+  });
+  const add = element("button", "", "+");
+  add.type = "button";
+  add.setAttribute("aria-label", "Add frame");
+  add.addEventListener("click", () => {
+    saveFrame();
+    frames.push({ ...initialFrame });
+    showFrame(frames.length - 1, true);
+    quote();
+  });
+  els.frameTabs.append(add);
+  els.removeFrame.hidden = frames.length === 1;
+}
+
+els.removeFrame.addEventListener("click", () => {
+  if (frames.length === 1) return;
+  frames.splice(activeFrame, 1);
+  showFrame(Math.min(activeFrame, frames.length - 1), true);
+  quote();
 });
+
+for (const input of Object.values(frameInputs)) {
+  if (input !== els.mountNeeded) input.addEventListener("input", quote);
+}
+
+function element(tag, className, text = "") {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.textContent = text;
+  return node;
+}
 
 function lineDetail(line) {
   if (line.type === "frame") {
@@ -125,42 +217,58 @@ function lineDetail(line) {
   return "";
 }
 
+function costRow(title, amount, detail) {
+  const row = element("div", "line");
+  const heading = element("div", "line-top");
+  heading.append(element("span", "", title), element("span", "", amount));
+  row.append(heading);
+  if (detail) row.append(element("p", "", detail));
+  return row;
+}
+
 function renderQuote(data) {
-  if (!data.ok) {
-    latestQuote = null;
-    els.outputQuote.disabled = true;
-    els.quoteStatus.textContent = "Cannot cost this job yet.";
-    const error = document.createElement("p");
-    error.className = "error";
-    error.textContent = data.errors.join(" ");
-    els.quoteBody.replaceChildren(error);
-    return;
+  latestQuote = data.ok ? data : null;
+  els.outputQuote.disabled = exporting || !data.ok;
+  els.quoteBody.replaceChildren();
+
+  const items = data.items || [];
+  const pricedCount = items.filter((item) => item.ok).length;
+  els.quoteStatus.textContent = data.ok
+    ? `${items.length} ${items.length === 1 ? "frame" : "frames"}`
+    : "Complete every frame to download a quote.";
+
+  items.forEach((item, index) => {
+    const name = `Frame ${index + 1}`;
+    if (!item.ok) {
+      els.quoteBody.append(element("p", "error", `${name}: ${item.errors.join(" ")}`));
+      return;
+    }
+    const { width_mm, height_mm, box_frame } = item.frame;
+    const moulding = item.lines[0];
+    const row = costRow(
+      `${name} · ${width_mm} × ${height_mm} mm`,
+      money(item.totals.quote),
+      `${moulding.code} · ${moulding.description}${box_frame ? " · Box frame" : ""}`,
+    );
+    const details = element("details", "frame-costs");
+    details.open = items.length === 1;
+    details.append(element("summary", "", "Cost breakdown"));
+    for (const line of item.lines) {
+      details.append(costRow(line.description, money(line.incl), lineDetail(line)));
+    }
+    details.append(costRow("Materials", money(item.totals.materials),
+      `× ${item.totals.multiplier} for overcuts, mistakes and labour`));
+    if (box_frame) details.append(costRow("Box frame (+10%)", money(item.totals.box_surcharge)));
+    row.append(details);
+    els.quoteBody.append(row);
+  });
+
+  if (pricedCount) {
+    const total = element("div", "totals grand");
+    total.append(element("span", "", data.ok ? "Quote total" : "Priced frames subtotal"),
+      element("span", "", money(data.totals.quote)));
+    els.quoteBody.append(total);
   }
-  latestQuote = data;
-  els.outputQuote.disabled = exporting;
-
-  els.quoteStatus.textContent = `${data.frame.width_mm} × ${data.frame.height_mm} mm`;
-  const lines = data.lines.map((line) => {
-    const title = line.code ? `${line.code} · ${line.description}` : line.description;
-    return `
-      <div class="line">
-        <div class="line-top">
-          <span>${title}</span>
-          <span>${money(line.incl)}</span>
-        </div>
-        <p>${lineDetail(line)}</p>
-      </div>
-    `;
-  }).join("");
-
-  els.quoteBody.innerHTML = `
-    ${lines}
-    <div class="totals">
-      <div><span>Materials</span><span>${money(data.totals.materials)}</span></div>
-      <div><span>× ${data.totals.multiplier} overcuts, mistakes, labour</span><span></span></div>
-      <div class="grand"><span>Total</span><span>${money(data.totals.quote)}</span></div>
-    </div>
-  `;
 }
 
 let quoteTimer = null;
@@ -170,7 +278,7 @@ function quote() {
   latestQuote = null;
   els.outputQuote.disabled = true;
   const payload = currentPayload();
-  if (!payload.frame_code.trim()) {
+  if (frames.length === 1 && !payload.frames[0].frame_code.trim()) {
     els.quoteStatus.textContent = "Enter a frame code to cost this job.";
     els.quoteBody.replaceChildren();
     return;
@@ -195,15 +303,9 @@ function quote() {
 }
 
 function currentPayload() {
+  saveFrame();
   return {
-    width_mm: els.width.value,
-    height_mm: els.height.value,
-    frame_code: els.frameCode.value,
-    mount_needed: els.mountNeeded.checked,
-    mount_code: els.mountCode.value,
-    glass_needed: els.glassNeeded.checked,
-    accessories_needed: els.accessoriesNeeded.checked,
-    multiplier: els.multiplier.value,
+    frames: frames.map(({ frameMeta, mountMeta, ...frame }) => frame),
     bill_to: els.billTo.value,
   };
 }
@@ -243,4 +345,5 @@ els.outputQuote.addEventListener("click", async () => {
     els.outputQuote.disabled = !latestQuote;
   }
 });
+renderTabs();
 quote();

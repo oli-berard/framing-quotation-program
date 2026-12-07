@@ -258,3 +258,39 @@ textarea {
   .layout, .row { grid-template-columns: 1fr; }
   .topbar { flex-direction: column; align-items: start; }
 }
+
+.frame-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 16px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.frame-tabs button, .remove-frame {
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--walnut);
+  border-radius: 8px;
+  padding: 5px 10px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.frame-tabs button[aria-pressed="true"] {
+  color: #fff;
+  background: var(--walnut);
+  border-color: var(--walnut);
+}
+
+.remove-frame { margin-bottom: 12px; }
+.frame-costs summary { color: var(--muted); cursor: pointer; }
+.frame-costs .line { margin-left: 12px; }
+
+.totals.grand {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}

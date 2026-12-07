@@ -21,52 +21,62 @@
   <main class="layout">
     <section class="card">
       <h2>Job details</h2>
+      <div id="frameTabs" class="frame-tabs" role="group" aria-label="Frames"></div>
+      <div id="frameFields">
 
-      <div class="row">
-        <label>
-          Width (mm)
-          <input id="width" type="number" min="1" step="1" value="500" />
-        </label>
-        <label>
-          Height (mm)
-          <input id="height" type="number" min="1" step="1" value="1000" />
-        </label>
-      </div>
+        <div class="row">
+          <label>
+            Width (mm)
+            <input id="width" type="number" min="1" step="1" value="500" />
+          </label>
+          <label>
+            Height (mm)
+            <input id="height" type="number" min="1" step="1" value="1000" />
+          </label>
+        </div>
 
-      <label class="stack">
-        Frame code
-        <input id="frameCode" type="text" autocomplete="off" placeholder="e.g. ER218KIAAT or ER900VR-NAT" />
-        <div id="frameSuggest" class="suggest" hidden></div>
-        <p id="frameMeta" class="meta"></p>
-      </label>
-
-      <label class="check">
-        <input id="mountNeeded" type="checkbox" />
-        Mount board needed
-      </label>
-      <div id="mountFields" class="optional" hidden>
         <label class="stack">
-          Mount board code
-          <input id="mountCode" type="text" autocomplete="off" placeholder="e.g. HW6000-120" />
-          <div id="mountSuggest" class="suggest" hidden></div>
-          <p id="mountMeta" class="meta"></p>
+          Frame code
+          <input id="frameCode" type="text" autocomplete="off" placeholder="e.g. ER218KIAAT or ER900VR-NAT" />
+          <div id="frameSuggest" class="suggest" hidden></div>
+          <p id="frameMeta" class="meta"></p>
         </label>
+
+        <label class="check">
+          <input id="mountNeeded" type="checkbox" />
+          Mount board needed
+        </label>
+        <div id="mountFields" class="optional" hidden>
+          <label class="stack">
+            Mount board code
+            <input id="mountCode" type="text" autocomplete="off" placeholder="e.g. HW6000-120" />
+            <div id="mountSuggest" class="suggest" hidden></div>
+            <p id="mountMeta" class="meta"></p>
+          </label>
+        </div>
+
+        <label class="check">
+          <input id="glassNeeded" type="checkbox" />
+          3 mm glass needed
+        </label>
+
+        <label class="check">
+          <input id="accessoriesNeeded" type="checkbox" checked />
+          Accessories
+        </label>
+
+        <label class="check">
+          <input id="boxFrame" type="checkbox" />
+          Box frame (+10%)
+        </label>
+
+        <label>
+          Overcuts, mistakes, labour
+          <input id="multiplier" type="number" min="1" step="0.05" value="2.3" />
+        </label>
+
       </div>
-
-      <label class="check">
-        <input id="glassNeeded" type="checkbox" />
-        3 mm glass needed
-      </label>
-
-      <label class="check">
-        <input id="accessoriesNeeded" type="checkbox" checked />
-        Accessories
-      </label>
-
-      <label>
-        Overcuts, mistakes, labour
-        <input id="multiplier" type="number" min="1" step="0.05" value="2.3" />
-      </label>
+      <button id="removeFrame" class="remove-frame" type="button" hidden>Remove frame</button>
 
       <label class="stack">
         Bill to
@@ -85,7 +95,7 @@
         <h2>Quote</h2>
         <button id="outputQuote" type="button" disabled>Output quote</button>
       </div>
-      <p id="quoteStatus" class="meta">Enter a frame code to cost this job.</p>
+      <p id="quoteStatus" class="meta" role="status">Enter a frame code to cost this job.</p>
       <div id="quoteBody"></div>
     </section>
   </main>
