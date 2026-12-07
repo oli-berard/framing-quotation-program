@@ -55,6 +55,21 @@ h2 { font-size: 1.35rem; margin-bottom: 16px; }
   font-weight: 600;
 }
 
+.topbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.mockup-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: 10px;
+  background: var(--walnut);
+  color: white;
+  font-weight: 700;
+  text-decoration: none;
+}
+.mockup-link:hover { background: var(--ink); }
+.mockup-link:focus-visible { outline: 2px solid var(--walnut); outline-offset: 3px; }
+
 .layout {
   width: min(1100px, calc(100% - 40px));
   margin: 28px auto 48px;
