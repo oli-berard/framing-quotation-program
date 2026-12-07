@@ -52,7 +52,7 @@ def item_description(quote: dict) -> str:
     description = f"{frame['width_mm']:g} × {frame['height_mm']:g} mm - {moulding['description']}"
     if frame.get("box_frame"):
         description += " (Box frame)"
-    extras = {"mount_board": "mount board", "accessories": "accessories"}
+    extras = {"mount_board": "mount board"}
     included = [
         line["description"] if line["type"] == "glass" else extras[line["type"]]
         for line in quote["lines"]
@@ -60,6 +60,8 @@ def item_description(quote: dict) -> str:
     ]
     if included:
         description += " with " + ", ".join(included)
+    if any(line["type"] == "accessories" for line in quote["lines"]):
+        description += " - ready to hang"
     return description
 
 
