@@ -93,10 +93,35 @@
     <section class="card quote">
       <div class="quote-head">
         <h2>Quote</h2>
-        <button id="outputQuote" type="button" disabled>Output quote</button>
+        <div class="quote-actions">
+          <button id="saveQuote" type="button" hidden disabled>Save quote</button>
+          <button id="outputQuote" type="button" disabled>Output quote</button>
+        </div>
       </div>
       <p id="quoteStatus" class="meta" role="status">Enter a frame code to cost this job.</p>
       <div id="quoteBody"></div>
+    </section>
+    <section class="card archive" aria-labelledby="archiveHeading">
+      <div class="quote-head">
+        <h2 id="archiveHeading">Saved quotes</h2>
+        <button id="archiveSignOut" type="button" hidden>Sign out</button>
+      </div>
+      <form id="archiveLogin" hidden>
+        <label>Archive password
+          <input id="archivePassword" type="password" autocomplete="current-password" required />
+        </label>
+        <button type="submit">Sign in</button>
+      </form>
+      <div id="archivePanel" hidden>
+        <div class="archive-tools">
+          <label>Search by customer name or quote number
+            <input id="archiveSearch" type="search" />
+          </label>
+          <button id="newQuote" type="button">New quote</button>
+        </div>
+        <ul id="archiveList"></ul>
+      </div>
+      <p id="archiveStatus" class="meta" role="status">Checking sign-in…</p>
     </section>
   </main>
 

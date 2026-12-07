@@ -228,13 +228,14 @@ function costRow(title, amount, detail) {
 
 function renderQuote(data) {
   latestQuote = data.ok ? data : null;
-  els.outputQuote.disabled = exporting || !data.ok;
+  updateQuoteActions();
   els.quoteBody.replaceChildren();
 
   const items = data.items || [];
   const pricedCount = items.filter((item) => item.ok).length;
+  const number = savedQuote ? `${savedQuote.number} · ` : "";
   els.quoteStatus.textContent = data.ok
-    ? `${items.length} ${items.length === 1 ? "frame" : "frames"}`
+    ? `${number}${items.length} ${items.length === 1 ? "frame" : "frames"}`
     : "Complete every frame to download a quote.";
 
   items.forEach((item, index) => {
@@ -276,7 +277,7 @@ function quote() {
   clearTimeout(quoteTimer);
   const revision = ++quoteRevision;
   latestQuote = null;
-  els.outputQuote.disabled = true;
+  updateQuoteActions();
   const payload = currentPayload();
   if (frames.length === 1 && !payload.frames[0].frame_code.trim()) {
     els.quoteStatus.textContent = "Enter a frame code to cost this job.";
@@ -311,20 +312,27 @@ function currentPayload() {
 }
 
 els.outputQuote.addEventListener("click", async () => {
-  if (!latestQuote || exporting) return;
+  if (!latestQuote || exporting || saving) return;
   exporting = true;
   const revision = quoteRevision;
-  els.outputQuote.disabled = true;
+  updateQuoteActions();
   try {
-    const res = await fetch("/api/quote.pdf", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(currentPayload()),
-    });
+    const payload = currentPayload();
+    let res;
+    if (signedIn) {
+      const saved = await storeDraft(payload);
+      res = await fetch(`/api/archive/quotes/${encodeURIComponent(saved.number)}/pdf`);
+    } else {
+      res = await fetch("/api/quote.pdf", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+    }
     if (!res.ok) {
       const data = await res.json();
       if (revision === quoteRevision) {
-        els.quoteStatus.textContent = (data.errors || ["Could not create the PDF."]).join(" ");
+        els.quoteStatus.textContent = (data.errors || [data.error || "Could not create the PDF."]).join(" ");
       }
       return;
     }
@@ -338,12 +346,182 @@ els.outputQuote.addEventListener("click", async () => {
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     if (revision === quoteRevision) els.quoteStatus.textContent = `Downloaded ${name}`;
-  } catch {
-    if (revision === quoteRevision) els.quoteStatus.textContent = "Could not download the PDF. Try again.";
+  } catch (error) {
+    if (revision === quoteRevision) els.quoteStatus.textContent = error.message || "Could not download the PDF.";
   } finally {
     exporting = false;
-    els.outputQuote.disabled = !latestQuote;
+    updateQuoteActions();
   }
 });
+
+const archive = Object.fromEntries([
+  "saveQuote", "archiveSignOut", "archiveLogin", "archivePassword", "archivePanel",
+  "archiveSearch", "archiveList", "archiveStatus", "newQuote",
+].map((id) => [id, document.getElementById(id)]));
+let signedIn = false;
+let saving = false;
+let savedQuote = null;
+let savedDraft = null;
+let searchRevision = 0;
+let searchTimer = null;
+
+function updateQuoteActions() {
+  archive.saveQuote.hidden = !signedIn;
+  archive.saveQuote.disabled = els.outputQuote.disabled = !latestQuote || exporting || saving;
+  archive.newQuote.disabled = exporting || saving;
+  archive.archiveSignOut.disabled = exporting || saving;
+}
+
+async function archiveRequest(path, options = {}) {
+  const response = await fetch(`/api/archive/${path}`, options);
+  const data = await response.json();
+  if (response.status === 401 && signedIn) setSignedIn(false);
+  if (!response.ok) throw new Error(data.error || "Could not access saved quotes.");
+  return data;
+}
+
+function jsonPost(data) {
+  return { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) };
+}
+
+function setSignedIn(value) {
+  signedIn = value;
+  archive.archiveLogin.hidden = value;
+  archive.archivePanel.hidden = !value;
+  archive.archiveSignOut.hidden = !value;
+  archive.archiveStatus.textContent = value ? "" : "Sign in to save or reopen quotes.";
+  archive.archiveList.replaceChildren();
+  searchRevision++;
+  updateQuoteActions();
+}
+
+async function refreshSavedQuotes() {
+  const revision = ++searchRevision;
+  const search = archive.archiveSearch.value.trim();
+  try {
+    const results = await archiveRequest(`quotes?q=${encodeURIComponent(search)}`);
+    if (revision !== searchRevision) return;
+    archive.archiveList.replaceChildren();
+    for (const result of results) {
+      const row = element("li", "");
+      const button = element("button", "", `${result.number} · ${result.customer || "Unnamed customer"}`);
+      const date = new Intl.DateTimeFormat("en-ZA", {
+        dateStyle: "medium", timeZone: "Africa/Johannesburg",
+      }).format(new Date(result.updated_at));
+      button.type = "button";
+      button.addEventListener("click", () => openSavedQuote(result.number));
+      row.append(button, element("span", "meta", date));
+      archive.archiveList.append(row);
+    }
+    archive.archiveStatus.textContent = results.length
+      ? (search ? "Showing up to 10 matching quotes." : "Showing the 10 most recent saved quotes.")
+      : (search ? "No matching quotes." : "No quotes saved yet.");
+  } catch (error) {
+    if (revision === searchRevision) archive.archiveStatus.textContent = error.message;
+  }
+}
+
+async function storeDraft(payload) {
+  const snapshot = JSON.stringify(payload);
+  if (savedQuote && snapshot === savedDraft) return savedQuote;
+  savedQuote = await archiveRequest("quotes", jsonPost({ ...payload, ...savedQuote }));
+  savedDraft = snapshot;
+  void refreshSavedQuotes();
+  return savedQuote;
+}
+
+function canReplaceQuote() {
+  if (exporting || saving) return false;
+  const draft = currentPayload();
+  const emptyDraft = JSON.stringify({ frames: [initialFrame], bill_to: "" });
+  const snapshot = JSON.stringify(draft);
+  return snapshot === savedDraft || snapshot === emptyDraft ||
+    window.confirm("Discard unsaved changes to this quote?");
+}
+
+function loadDraft(draft, identity = null) {
+  savedQuote = identity;
+  frames.splice(0, frames.length, ...draft.frames.map((frame) => ({ ...initialFrame, ...frame })));
+  els.billTo.value = draft.bill_to;
+  showFrame(0);
+  savedDraft = identity ? JSON.stringify(currentPayload()) : null;
+  quote();
+}
+
+async function openSavedQuote(number) {
+  if (!canReplaceQuote()) return;
+  const previous = JSON.stringify(currentPayload());
+  const identity = savedQuote;
+  try {
+    const result = await archiveRequest(`quotes/${encodeURIComponent(number)}`);
+    if (!signedIn || savedQuote !== identity || previous !== JSON.stringify(currentPayload())) return;
+    loadDraft(result, { number: result.number, version: result.version });
+    els.width.focus();
+  } catch (error) {
+    archive.archiveStatus.textContent = error.message;
+  }
+}
+
+archive.saveQuote.addEventListener("click", async () => {
+  const revision = quoteRevision;
+  saving = true;
+  updateQuoteActions();
+  try {
+    const saved = await storeDraft(currentPayload());
+    if (revision === quoteRevision) els.quoteStatus.textContent = `Saved ${saved.number}`;
+  } catch (error) {
+    if (revision === quoteRevision) els.quoteStatus.textContent = error.message;
+  } finally {
+    saving = false;
+    updateQuoteActions();
+  }
+});
+
+archive.archiveLogin.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const submit = event.submitter;
+  if (submit) submit.disabled = true;
+  try {
+    await archiveRequest("session", jsonPost({ password: archive.archivePassword.value }));
+    archive.archivePassword.value = "";
+    setSignedIn(true);
+    await refreshSavedQuotes();
+  } catch (error) {
+    archive.archiveStatus.textContent = error.message;
+  } finally {
+    if (submit) submit.disabled = false;
+  }
+});
+
+archive.archiveSignOut.addEventListener("click", async () => {
+  if (!canReplaceQuote()) return;
+  try {
+    await archiveRequest("session", { method: "DELETE" });
+    loadDraft({ frames: [initialFrame], bill_to: "" });
+    setSignedIn(false);
+  } catch (error) {
+    archive.archiveStatus.textContent = error.message;
+  }
+});
+
+archive.newQuote.addEventListener("click", () => {
+  if (!canReplaceQuote()) return;
+  loadDraft({ frames: [initialFrame], bill_to: "" });
+  els.width.focus();
+});
+
+archive.archiveSearch.addEventListener("input", () => {
+  clearTimeout(searchTimer);
+  searchRevision++;
+  searchTimer = setTimeout(refreshSavedQuotes, 180);
+});
+
 renderTabs();
 quote();
+archiveRequest("session").then(({ signed_in }) => {
+  setSignedIn(signed_in);
+  if (signed_in) void refreshSavedQuotes();
+}).catch((error) => {
+  setSignedIn(false);
+  archive.archiveStatus.textContent = error.message;
+});

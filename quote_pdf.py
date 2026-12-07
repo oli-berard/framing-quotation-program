@@ -1,6 +1,6 @@
 """Build Fairburn Framing's customer quotation PDFs."""
 
-from contextlib import closing
+from contextlib import closing, contextmanager
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
 import json
@@ -22,28 +22,38 @@ START_NUMBER = 1000
 SOUTH_AFRICA = timezone(timedelta(hours=2))
 
 
-def issue_quote_pdf(quote: dict, bill_to: str) -> tuple[str, bytes]:
+@contextmanager
+def quote_database():
     COUNTER_PATH.parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(COUNTER_PATH)) as conn, conn:
-        conn.execute("BEGIN IMMEDIATE")
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS quote_sequence (id INTEGER PRIMARY KEY, last INTEGER NOT NULL)"
-        )
-        row = conn.execute("SELECT last FROM quote_sequence WHERE id = 1").fetchone()
-        last = row[0] if row else START_NUMBER - 1
-        if row is None and LEGACY_COUNTER_PATH.exists():
-            previous = json.loads(LEGACY_COUNTER_PATH.read_text(encoding="utf-8"))
-            last = max(last, int(previous["last"]))
+        conn.row_factory = sqlite3.Row
+        yield conn
 
-        number = last + 1
-        label = f"QT-{number:06d}"
-        pdf = build_quote_pdf(quote, bill_to, label)
-        conn.execute(
-            "INSERT INTO quote_sequence (id, last) VALUES (1, ?) "
-            "ON CONFLICT(id) DO UPDATE SET last = excluded.last",
-            (number,),
-        )
-    return label, pdf
+
+def next_quote_number(conn) -> str:
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS quote_sequence (id INTEGER PRIMARY KEY, last INTEGER NOT NULL)"
+    )
+    row = conn.execute("SELECT last FROM quote_sequence WHERE id = 1").fetchone()
+    last = row["last"] if row else START_NUMBER - 1
+    if row is None and LEGACY_COUNTER_PATH.exists():
+        previous = json.loads(LEGACY_COUNTER_PATH.read_text(encoding="utf-8"))
+        last = max(last, int(previous["last"]))
+    number = last + 1
+    conn.execute(
+        "INSERT INTO quote_sequence (id, last) VALUES (1, ?) "
+        "ON CONFLICT(id) DO UPDATE SET last = excluded.last",
+        (number,),
+    )
+    return f"QT-{number:06d}"
+
+
+def issue_quote_pdf(quote: dict, bill_to: str) -> tuple[str, bytes]:
+    with quote_database() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        number = next_quote_number(conn)
+        pdf = build_quote_pdf(quote, bill_to, number)
+    return number, pdf
 
 
 def item_description(quote: dict) -> str:
@@ -65,7 +75,7 @@ def item_description(quote: dict) -> str:
     return description
 
 
-def build_quote_pdf(quote: dict, bill_to: str, quote_number: str) -> bytes:
+def build_quote_pdf(quote: dict, bill_to: str, quote_number: str, quote_date: str | None = None) -> bytes:
     buffer = BytesIO()
     margin = 16 * mm
     content_width = A4[0] - 2 * margin - 12
@@ -78,7 +88,7 @@ def build_quote_pdf(quote: dict, bill_to: str, quote_number: str) -> bytes:
     right = ParagraphStyle("Right", parent=body, alignment=TA_RIGHT)
     dark = colors.HexColor("#373a37")
     hairline = colors.HexColor("#b8b8b8")
-    quote_date = datetime.now(SOUTH_AFRICA).strftime("%d %b %Y")
+    quote_date = quote_date or datetime.now(SOUTH_AFRICA).strftime("%d %b %Y")
 
     logo = Image(str(ROOT / "static" / "fairburn-logo.png"), 58 * mm, 58 * mm)
     logo.hAlign = "LEFT"

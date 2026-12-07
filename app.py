@@ -3,16 +3,30 @@
 from __future__ import annotations
 
 from contextlib import closing
+from datetime import datetime, timedelta
+from functools import wraps
 from io import BytesIO
+import json
+import os
 from math import isfinite
 
-from flask import Flask, jsonify, request, send_file, send_from_directory
+from flask import Flask, jsonify, request, send_file, send_from_directory, session
 
 from import_prices import connect, ensure_database
 from pricing import calculate_quote, get_board, get_moulding, money, search_boards, search_mouldings
-from quote_pdf import issue_quote_pdf
+from quote_archive import find_quotes, read_quote, save_quote
+from quote_pdf import build_quote_pdf, issue_quote_pdf
+from werkzeug.security import check_password_hash
 
 app = Flask(__name__, static_folder="static", static_url_path="/static")
+app.config.update(
+    SECRET_KEY=os.environ.get("FRAMING_SESSION_SECRET"),
+    ARCHIVE_PASSWORD_HASH=os.environ.get("FRAMING_ARCHIVE_PASSWORD_HASH"),
+    SESSION_COOKIE_SECURE=os.environ.get("FRAMING_SECURE_COOKIE") == "1",
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Strict",
+    PERMANENT_SESSION_LIFETIME=timedelta(hours=12),
+)
 
 
 def db():
@@ -132,12 +146,110 @@ def quote_pdf():
         return jsonify(result), 400
 
     number, pdf = issue_quote_pdf(result, str(payload.get("bill_to") or ""))
+    return pdf_download(number, pdf)
+
+
+def pdf_download(number, pdf):
     return send_file(
         BytesIO(pdf),
         mimetype="application/pdf",
         as_attachment=True,
         download_name=f"{number}.pdf",
     )
+
+
+def archive_sign_in_required(view):
+    @wraps(view)
+    def protected(*args, **kwargs):
+        if not session.get("archive_user"):
+            return jsonify({"error": "Sign in to access saved quotes."}), 401
+        return view(*args, **kwargs)
+    return protected
+
+
+@app.after_request
+def private_archive_response(response):
+    if request.path.startswith("/api/archive"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.get("/api/archive/session")
+def archive_session():
+    return jsonify({"signed_in": bool(session.get("archive_user"))})
+
+
+@app.post("/api/archive/session")
+def archive_sign_in():
+    password_hash = app.config["ARCHIVE_PASSWORD_HASH"]
+    if not app.secret_key or not password_hash:
+        return jsonify({"error": "Archive sign-in is unavailable."}), 503
+    payload = request.get_json(silent=True)
+    password = payload.get("password") if isinstance(payload, dict) else None
+    if not isinstance(password, str) or len(password) > 256:
+        return jsonify({"error": "Enter the archive password."}), 400
+    if not check_password_hash(password_hash, password):
+        return jsonify({"error": "Incorrect archive password."}), 401
+    session.clear()
+    session.permanent = True
+    session["archive_user"] = True
+    return jsonify({"signed_in": True})
+
+
+@app.delete("/api/archive/session")
+@archive_sign_in_required
+def archive_sign_out():
+    session.clear()
+    return jsonify({"signed_in": False})
+
+
+@app.get("/api/archive/quotes")
+@archive_sign_in_required
+def archive_list():
+    return jsonify(find_quotes(request.args.get("q", "").strip()[:200]))
+
+
+@app.get("/api/archive/quotes/<number>")
+@archive_sign_in_required
+def archive_open(number):
+    saved = read_quote(number)
+    if saved is None:
+        return jsonify({"error": "Quote not found."}), 404
+    return jsonify({
+        **json.loads(saved["editable"]),
+        "number": number,
+        "version": saved["version"],
+    })
+
+
+@app.post("/api/archive/quotes")
+@archive_sign_in_required
+def archive_save():
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict) or not isinstance(payload.get("frames"), list):
+        return jsonify({"error": "Enter the frame details before saving."}), 400
+    if not isinstance(payload.get("bill_to", ""), str):
+        return jsonify({"error": "Bill To must be text."}), 400
+    number, version = payload.get("number"), payload.get("version")
+    if number is not None and (not isinstance(number, str) or type(version) is not int):
+        return jsonify({"error": "Reopen the quote before saving."}), 400
+    result = price_request(payload)
+    if not result["ok"]:
+        return jsonify({"error": " ".join(result["errors"])}), 400
+    saved = save_quote(payload, result, number, version)
+    if saved is None:
+        return jsonify({"error": "This quote changed since you opened it. Reopen it before saving."}), 409
+    return jsonify(saved)
+
+
+@app.get("/api/archive/quotes/<number>/pdf")
+@archive_sign_in_required
+def archive_pdf(number):
+    saved = read_quote(number)
+    if saved is None:
+        return jsonify({"error": "Quote not found."}), 404
+    date = datetime.fromisoformat(saved["updated_at"]).strftime("%d %b %Y")
+    return pdf_download(number, build_quote_pdf(json.loads(saved["priced"]), saved["bill_to"], number, date))
 
 
 if __name__ == "__main__":

@@ -294,3 +294,39 @@ textarea {
   justify-content: space-between;
   gap: 12px;
 }
+
+.quote-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.archive { grid-column: 1 / -1; }
+.archive-tools { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.archive-tools label { flex: 1 1 220px; }
+#archiveLogin label { max-width: 340px; }
+#archiveLogin input, #archiveSearch {
+  width: 100%;
+  display: block;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+}
+.archive button, #saveQuote {
+  border: 1px solid var(--line);
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--walnut);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+#saveQuote:disabled { opacity: .55; cursor: not-allowed; }
+#archiveList { margin: 0; padding: 0; list-style: none; }
+#archiveList li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+#archiveList button { text-align: left; overflow-wrap: anywhere; min-width: 0; }
