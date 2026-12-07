@@ -4,29 +4,21 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Framing Quotation</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,500;8..60,650&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
   <header class="topbar">
-    <div>
-      <p class="eyebrow">Serame March 2026 · wood, synthetic, laminated veneer, boards</p>
-      <h1>Framing Quotation</h1>
-    </div>
+    <h1>Framing Quotation</h1>
     <div class="topbar-actions">
-      <a class="mockup-link" href="/frame-mockup/" target="_blank" rel="noopener">Frame mockup</a>
-      <p class="vat-note">Frame and mount + 15% VAT · glass and accessories inclusive · labour multiplier editable</p>
+      <a class="mockup-link" href="/frame-mockup/" target="_blank" rel="noopener">Frame mockup <span aria-hidden="true">↗</span></a>
     </div>
   </header>
 
   <main class="layout">
-    <section class="card">
-      <h2>Job details</h2>
+    <section class="card job" aria-labelledby="jobHeading">
+      <h2 id="jobHeading">Job details</h2>
       <div id="frameTabs" class="frame-tabs" role="group" aria-label="Frames"></div>
       <div id="frameFields">
-
         <div class="row">
           <label>
             Width (mm)
@@ -45,10 +37,27 @@
           <p id="frameMeta" class="meta"></p>
         </label>
 
-        <label class="check">
-          <input id="mountNeeded" type="checkbox" />
-          Mount board needed
-        </label>
+        <div class="options">
+          <label class="check">
+            <input id="mountNeeded" type="checkbox" />
+            Mount board needed
+          </label>
+
+          <label class="check">
+            <input id="glassNeeded" type="checkbox" />
+            3 mm glass needed
+          </label>
+
+          <label class="check">
+            <input id="accessoriesNeeded" type="checkbox" checked />
+            Accessories
+          </label>
+
+          <label class="check">
+            <input id="boxFrame" type="checkbox" />
+            Box frame (+10%)
+          </label>
+        </div>
         <div id="mountFields" class="optional" hidden>
           <label class="stack">
             Mount board code
@@ -58,26 +67,10 @@
           </label>
         </div>
 
-        <label class="check">
-          <input id="glassNeeded" type="checkbox" />
-          3 mm glass needed
-        </label>
-
-        <label class="check">
-          <input id="accessoriesNeeded" type="checkbox" checked />
-          Accessories
-        </label>
-
-        <label class="check">
-          <input id="boxFrame" type="checkbox" />
-          Box frame (+10%)
-        </label>
-
         <label>
           Overcuts, mistakes, labour
           <input id="multiplier" type="number" min="1" step="0.05" value="2.3" />
         </label>
-
       </div>
       <button id="removeFrame" class="remove-frame" type="button" hidden>Remove frame</button>
 
@@ -86,16 +79,11 @@
         <textarea id="billTo" rows="3" placeholder="Customer name and address"></textarea>
       </label>
 
-      <p class="hint">
-        Moulding length is the frame perimeter plus 0.5 m, rounded up to the next whole metre. Synthetic moulding also includes an allowance for spare material from 3 m strips.
-        Mount board is charged as the percentage of the sheet used, or the full sheet if the frame is over 50% of the board.
-        Accessories are R30 up to 1 m² and R50 above that (inclusive). Frame and mount board add 15% VAT. The quote is materials × the labour multiplier (default 2.3).
-      </p>
     </section>
 
-    <section class="card quote">
+    <section class="card quote" aria-labelledby="quoteHeading">
       <div class="quote-head">
-        <h2>Quote</h2>
+        <h2 id="quoteHeading">Quote</h2>
         <div class="quote-actions">
           <button id="saveQuote" type="button" hidden disabled>Save quote</button>
           <button id="outputQuote" type="button" disabled>Output quote</button>
